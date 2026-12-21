@@ -1,0 +1,107 @@
+name: Build AAP321NK OpenWrt (kmod-tun + Tailscale)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - aap321nk-tun-build
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost \
+            /usr/local/share/powershell /usr/share/swift || true
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison g++ gawk \
+            gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev \
+            python3-setuptools rsync unzip zlib1g-dev file wget libelf-dev
+
+      - name: Prepare custom rootfs overlay
+        run: |
+          mkdir -p files
+          cp -a aap321nk-overlay/. files/
+          chmod +x files/etc/odcpe/*.sh files/etc/init.d/odcpe-wan \
+            files/etc/uci-defaults/99-odcpe-wan
+          mkdir -p files/etc/rc.d
+          ln -sf ../init.d/odcpe-wan files/etc/rc.d/S99odcpe-wan
+          ln -sf ../init.d/odcpe-wan files/etc/rc.d/K10odcpe-wan
+
+      - name: Configure pinned feeds
+        run: |
+          cp aap321nk.feeds.conf feeds.conf
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure firmware
+        run: |
+          cp aap321nk.config .config
+          make defconfig
+          echo '=== selected symbols ==='
+          grep -E 'CONFIG_TARGET_(qualcommax|qualcommax_ipq50xx|qualcommax_ipq50xx_DEVICE_airtel_aap321nk)=|CONFIG_PACKAGE_(kmod-tun|tailscale|luci|luci-app-tailscale-community|ipq-wifi-glinet_gl-b3000)=' .config
+
+      - name: Download sources
+        shell: bash
+        run: |
+          set -o pipefail
+          make download -j8 2>&1 | tee download.log || { tail -100 download.log; exit 1; }
+
+      - name: Build firmware
+        shell: bash
+        run: |
+          set -o pipefail
+          make -j"$(nproc)" V=w 2>&1 | tee build.log || { echo '=== build failed, tail ==='; tail -150 build.log; exit 1; }
+
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts/packages
+          cp -a bin/targets/qualcommax/ipq50xx artifacts/targets
+          for d in base packages luci; do
+            if [ -d "bin/packages/aarch64_cortex-a53/$d" ]; then
+              cp -a "bin/packages/aarch64_cortex-a53/$d" "artifacts/packages/"
+            fi
+          done
+          ls -lh artifacts/targets
+          python3 .github/aap321nk/extract-ubi-kernel.py \
+            artifacts/targets/openwrt-qualcommax-ipq50xx-airtel_aap321nk-squashfs-factory.ubi \
+            artifacts/owrt_Image
+          (cd artifacts && find . -type f -exec sha256sum {} + | sort -k2 > SHA256SUMS)
+
+      - name: Upload artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aap321nk-openwrt-tun-tailscale
+          path: artifacts
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            build.log
+            download.log
+          if-no-files-found: ignore
+          retention-days: 7

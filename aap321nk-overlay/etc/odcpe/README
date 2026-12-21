@@ -1,0 +1,30 @@
+AAP321NK 5G WAN (Airtel ODU "ODCPE Lock" + PPPoE) — auto-bring-up.
+
+Files:
+  odcpe.conf            IMAGE DEFAULTS ONLY — no identity here (it ships in every image)
+  odcpe.local.conf.example  the per-unit identity template — copy it into flash, fill it in
+  odcpe-lib.sh          loader shared by the scripts: defaults < the unit's identity
+  odcpe-apply.sh        writes the WAN/wanctrl uci config (idempotent, re-runnable)
+  odcpe-wan.sh          the lock daemon (grant loop -> ifup wan)
+  /etc/init.d/odcpe-wan procd service (enabled, S99) — applies the config if needed, then runs the daemon
+  /etc/uci-defaults/99-odcpe-wan  calls odcpe-apply.sh at first boot
+  BATL.pem              ODU CAFile (handshake uses one-way TLS; curl -k, so optional)
+
+WHERE THE IDENTITY LIVES (never in an image — see the header of odcpe.conf):
+  1. $ODCPE_IDENTITY_FILE, if set
+  2. /mnt/cfg/odcpe.conf         vendor "cfg" UBI volume — survives a mtd19 reflash
+  3. /etc/odcpe/odcpe.local.conf mainline's persistent overlay
+Install it, then: /etc/init.d/odcpe-wan start   (or just reboot).
+
+Flow at boot: config_generate -> uci-defaults (identity present? apply) -> netifd brings up
+wanctrl (DHCP from ODU on VLAN1999, no default/peerdns) -> odcpe-wan service POSTs the
+corrected ODCPE report until result:0 (or "busy") -> ifup wan -> netifd dials PPPoE,
+installs the default route + peer DNS, firewall 'wan' zone NATs LAN clients.
+No identity => nothing dials and the WAN stays at its default (dhcp) configuration.
+
+KEY RULE: account creds + IDU MACs + physical ODU must be a MATCHED SET (Airtel binds
+each account to its ODU's line/DSLAM-ID). Mismatch => DSLAM-ID reject or walled-garden.
+The MACs are optional if the unit's own cfg MAC is the matched one; the SN and the two
+PPPoE fields are required.
+
+Debug: logread -e odcpe-wan ; logread | grep pppd ; ifstatus wan

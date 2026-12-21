@@ -1,0 +1,10 @@
+#!/bin/sh
+# Configure the 5G WAN from the unit's identity (ODCPE lock + PPPoE).
+# Thin caller: the settings live in /etc/odcpe/odcpe-apply.sh so that the service
+# can re-apply them when an identity is installed after first boot.
+# Always exits 0 — an unconfigured unit is a valid state (WAN stays dhcp).
+. /etc/odcpe/odcpe-lib.sh
+odcpe_load
+odcpe_configured || exit 0
+sh /etc/odcpe/odcpe-apply.sh
+exit 0

@@ -1,0 +1,13 @@
+# Copy to /etc/odcpe/odcpe.local.conf (mainline overlay) or /mnt/cfg/odcpe.conf
+# (vendor cfg volume — survives a mtd19 reflash) and fill in YOUR matched set.
+# Never commit a filled-in copy, and never put it in a build.
+#
+# All fields are the MATCHED set: the account's PPPoE creds plus the IDU SN and
+# MACs that Airtel has bound to the ODU on that account's line.
+
+ODCPE_ENABLED=1
+ODCPE_SN=YOUR_IDU_SN
+ODCPE_WAN_MAC=aa:bb:cc:dd:ee:00
+ODCPE_CTRL_MAC=aa:bb:cc:dd:ee:01
+ODCPE_PPP_USER=YOUR_ACCOUNT_wifi@airtelbroadband.in
+ODCPE_PPP_PASS=YOUR_PASSWORD

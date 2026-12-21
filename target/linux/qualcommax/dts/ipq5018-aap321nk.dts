@@ -87,14 +87,16 @@
 			gpios = <&tlmm 13 GPIO_ACTIVE_HIGH>;
 		};
 
-		led_ppp: power-ppp {
-			color = <LED_COLOR_ID_GREEN>;
+		power-blue {
+			/* physical blue = stock MESH_B / led_pwr_ppp (GPIO 12) */
+			color = <LED_COLOR_ID_BLUE>;
 			function = LED_FUNCTION_WAN;
 			gpios = <&tlmm 12 GPIO_ACTIVE_HIGH>;
 		};
 
-		led_ephy: power-ephy {
-			color = <LED_COLOR_ID_GREEN>;
+		power-red {
+			/* physical red = stock MESH_R / led_pwr_r (GPIO 10) */
+			color = <LED_COLOR_ID_RED>;
 			function = LED_FUNCTION_LAN;
 			gpios = <&tlmm 10 GPIO_ACTIVE_HIGH>;
 		};
