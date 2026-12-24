@@ -1,0 +1,43 @@
+#!/bin/sh
+# First-boot defaults for Airtel/Nokia AAP321NK
+
+# System: hostname, Asia/Kolkata timezone, 12-hour clock, clear default LED triggers
+uci -q batch <<'EOF'
+set system.@system[0].hostname='Nokia-AAP321NK'
+set system.@system[0].timezone='IST-5:30'
+set system.@system[0].zonename='Asia/Kolkata'
+set system.@system[0].clock_hourcycle='h12'
+delete system.power
+delete system.wan
+delete system.lan
+commit system
+EOF
+
+# Wireless: enable both 2.4GHz (HE20, txpower 25) and 5GHz (HE80, txpower 30),
+# region IN, open SSID 'Nokia-Beacon', and 802.11k/v for usteer band steering
+uci -q batch <<'EOF'
+set wireless.radio0.disabled='0'
+set wireless.radio0.country='IN'
+set wireless.radio0.htmode='HE20'
+set wireless.radio0.txpower='25'
+
+set wireless.default_radio0.disabled='0'
+set wireless.default_radio0.ssid='Nokia-Beacon'
+set wireless.default_radio0.encryption='none'
+set wireless.default_radio0.ieee80211k='1'
+set wireless.default_radio0.bss_transition='1'
+
+set wireless.radio1.disabled='0'
+set wireless.radio1.country='IN'
+set wireless.radio1.htmode='HE80'
+set wireless.radio1.txpower='30'
+
+set wireless.default_radio1.disabled='0'
+set wireless.default_radio1.ssid='Nokia-Beacon'
+set wireless.default_radio1.encryption='none'
+set wireless.default_radio1.ieee80211k='1'
+set wireless.default_radio1.bss_transition='1'
+commit wireless
+EOF
+
+exit 0

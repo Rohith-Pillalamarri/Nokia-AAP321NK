@@ -1,0 +1,38 @@
+#!/bin/sh /etc/rc.common
+START=39
+STOP=90
+
+start() {
+	local mtd_num ubi_dev
+	mtd_num=$(awk -F: '/"user_data"/{gsub(/mtd/, "", $1); print $1}' /proc/mtd)
+	[ -n "$mtd_num" ] || return 1
+	mkdir -p /opt
+	grep -q ' /opt ubifs ' /proc/mounts && return 0
+
+	ubi_dev=""
+	for u in /sys/class/ubi/ubi[0-9]*; do
+		[ -r "$u/mtd_num" ] || continue
+		if [ "$(cat "$u/mtd_num")" = "$mtd_num" ]; then
+			ubi_dev="${u##*/}"
+			break
+		fi
+	done
+
+	if [ -z "$ubi_dev" ]; then
+		ubiattach -m "$mtd_num" >/dev/null 2>&1 || return 1
+		for u in /sys/class/ubi/ubi[0-9]*; do
+			[ -r "$u/mtd_num" ] || continue
+			if [ "$(cat "$u/mtd_num")" = "$mtd_num" ]; then
+				ubi_dev="${u##*/}"
+				break
+			fi
+		done
+	fi
+
+	[ -n "$ubi_dev" ] || return 1
+	mount -t ubifs "/dev/${ubi_dev}_0" /opt
+}
+
+stop() {
+	grep -q ' /opt ubifs ' /proc/mounts && umount /opt
+}
