@@ -96,7 +96,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: aap321nk-openwrt-custom
+          name: AAP321NK-OpenWRT-v${{ github.run_number }}
           path: artifacts
           if-no-files-found: error
           retention-days: 30

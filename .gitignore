@@ -35,3 +35,8 @@ git-src
 .cproject
 .ccache
 .vscode*
+
+# Local AAP321NK build artifacts
+/artifacts*/
+*.ubi
+/owrt_Image
