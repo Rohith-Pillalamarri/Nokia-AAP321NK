@@ -1,108 +1,73 @@
-![OpenWrt logo](include/logo.png)
+# OpenWrt for Airtel / Nokia AAP321NK (Beacon 3.2)
 
-OpenWrt Project is a Linux operating system targeting embedded devices. Instead
-of trying to create a single, static firmware, OpenWrt provides a fully
-writable filesystem with package management. This frees you from the
-application selection and configuration provided by the vendor and allows you
-to customize the device through the use of packages to suit any application.
-For developers, OpenWrt is the framework to build an application without having
-to build a complete firmware around it; for users this means the ability for
-full customization, to use the device in ways never envisioned.
+Custom OpenWrt (`qualcommax/ipq50xx`, `aarch64`, Linux `6.18.52`) build configuration and rootfs overlay for the **Airtel / Nokia AAP321NK** (Qualcomm `IPQ5018`), designed for use with the cold-boot TrustZone handoff method:
 
-Sunshine!
+- **Handoff Repository:** [Rohith-Pillalamarri/AAP321NK-R3.0-Handoff](https://github.com/Rohith-Pillalamarri/AAP321NK-R3.0-Handoff)
 
-## Download
+---
 
-Built firmware images are available for many architectures and come with a
-package selection to be used as WiFi home router. To quickly find a factory
-image usable to migrate from a vendor stock firmware to OpenWrt, try the
-*Firmware Selector*.
+## Compatibility
 
-* [OpenWrt Firmware Selector](https://firmware-selector.openwrt.org/)
+- **Supported Device:** Airtel / Nokia `AAP321NK` (`beacon3_2`, Qualcomm `IPQ5018` + `QCN6122`, dual-core Cortex-A53, 512 MB RAM, 256 MB NAND).
+- **Verified Stock Firmware Base:** Nokia `OpenWrt 19.07-SNAPSHOT` (`Linux 5.4.213 armv7l`, e.g., `HJL.L91p01` / `HJL.K95p02` / `JJM.I34`).
+- **Dual-Slot Layout:**
+  - Stock Nokia OS stays intact on its active slot (used for the ~55–60s cold-boot stage and rollback).
+  - Mainline OpenWrt is flashed to the **secondary** `rootfs` / `rootfs_1` slot (`100 MiB`).
 
-If your device is supported, please follow the **Info** link to see install
-instructions or consult the support resources listed below.
+---
 
-##
+## Prerequisites
 
-An advanced user may require additional or specific package. (Toolchain, SDK, ...) For everything else than simple firmware download, try the wiki download page:
+1. **Persistent root SSH access** on your Stock Nokia `AAP321NK` OS.
+2. **Slot verification** (`cat /proc/mtd` and `/sys/class/ubi/ubi*/mtd_num`) so you flash `factory.ubi` only onto the **inactive** slot and use the matching handoff DTB (`ubi.mtd=rootfs_1` vs `ubi.mtd=rootfs`).
+3. **GitHub Actions** (using [.github/workflows/build-aap321nk.yml](.github/workflows/build-aap321nk.yml)) or an Ubuntu/Debian Linux build environment to compile the image.
 
-* [OpenWrt Wiki Download](https://openwrt.org/downloads)
+---
 
-## Development
+## Features & Changes Included
 
-To build your own firmware you need a GNU/Linux, BSD or macOS system (case
-sensitive filesystem required). Cygwin is unsupported because of the lack of a
-case sensitive file system.
+### Packages ([aap321nk.config](aap321nk.config))
+- **Core & LuCI:** `luci`, `luci-ssl` (HTTPS on `:443`), `curl`, `ip-full`, `dumpimage`, `openssl-util`, `ipq-wifi-glinet_gl-b3000`
+- **Networking / VPN Readiness:** `kmod-tun` (`/dev/net/tun`), `iptables-nft`, `ip6tables-nft` (dual `nftables` + `iptables` compatibility)
+- **Performance & Wi-Fi:** `irqbalance` (dual-core IRQ balancing), `zram-swap` (compressed RAM swap), `usteer` + `luci-app-usteer` (band steering)
 
-### Requirements
+### Custom Rootfs Overlay (`aap321nk-overlay/`)
+- **First-Boot Defaults (`etc/uci-defaults/98-aap321nk-defaults`):**
+  - Hostname: `Nokia-AAP321NK`
+  - Wi-Fi defaults: open SSID `Nokia-Beacon`
+- **Auto-Mount `user_data` (`etc/init.d/mount-userdata`):**
+  - Automatically attaches and mounts the `user_data` (`145.6 MiB` UBIFS) NAND partition at `/opt` on every boot (preserving `/opt/iduhandoff`).
 
-You need the following tools to compile OpenWrt, the package names vary between
-distributions. A complete list with distribution specific packages is found in
-the [Build System Setup](https://openwrt.org/docs/guide-developer/build-system/install-buildsystem)
-documentation.
+---
 
-```
-binutils bzip2 diff find flex gawk gcc-6+ getopt grep install libc-dev libz-dev
-make4.1+ perl python3.8+ rsync subversion unzip which
-```
+## Build & Installation Instructions
 
-### Quickstart
+### 1. Build
+- Download the `AAP321NK-OpenWRT-v*` artifact (versioned by run number, e.g. `AAP321NK-OpenWRT-v1`) containing `targets/openwrt-qualcommax-ipq50xx-airtel_aap321nk-squashfs-factory.ubi`, `owrt_Image`, `packages/`, and `SHA256SUMS`.
 
-1. Run `./scripts/feeds update -a` to obtain all the latest package definitions
-   defined in feeds.conf / feeds.conf.default
+### 2. Flash & Boot via Handoff
+Follow [AAP321NK-R3.0-Handoff](https://github.com/Rohith-Pillalamarri/AAP321NK-R3.0-Handoff):
+1. From **Stock OS**, back up your inactive `rootfs` / `rootfs_1` partition first.
+2. Flash `openwrt-qualcommax-ipq50xx-airtel_aap321nk-squashfs-factory.ubi` to the **inactive** slot (`ubiformat /dev/mtd<X> -f /tmp/factory.ubi -y`).
+3. Copy `owrt_Image` and the matching handoff kit (`idu_tool`, matching `owrt_mem.dtb`, `desc_blob.bin`, `pty_owrt2.ko`, `handoff.sh`) to `/opt/iduhandoff/`.
+4. Test boot with `fire-once.sh`.
+5. Once in **Mainline OpenWrt**, run `mainline/install.sh` (installs `handoff-ack`), then remove `handoff.off` on `cfg` to arm cold-boot autoboot.
 
-2. Run `./scripts/feeds install -a` to install symlinks for all obtained
-   packages into package/feeds/
+### 3. Post-Boot Wi-Fi Board Data (BDF) Note
+- Proprietary Qualcomm vendor BDFs are **not** redistributed in this repository.
+- After booting into Mainline OpenWrt, extract the vendor BDFs from your Stock slot's `wifi_fw` UBI volume into `/lib/firmware/ath11k/`:
+  - **2.4 GHz:** `bdwlan.bin` → `/lib/firmware/ath11k/IPQ5018/hw1.0/board.bin` (remove `IPQ5018/hw1.0/board-2.bin` if present)
+  - **5 GHz:** `qcn6122/bdwlan.b60` → `/lib/firmware/ath11k/QCN6122/hw1.0/board.bin` (remove `QCN6122/hw1.0/board-2.bin` if present)
+- Reboot once so `ath11k` probes both radios with full TX power (`25 dBm` on 2.4 GHz, `30 dBm` on 5 GHz).
 
-3. Run `make menuconfig` to select your preferred configuration for the
-   toolchain, target system & firmware packages.
+> **CRITICAL WARNING:** **Never** run `sysupgrade` or a factory reset from inside Mainline OpenWrt on the `AAP321NK`. Always update by disarming `handoff.off`, booting back into Stock OS, flashing the new `factory.ubi` to the secondary slot, and updating `/opt/iduhandoff/owrt_Image`.
 
-4. Run `make` to build your firmware. This will download all sources, build the
-   cross-compile toolchain and then cross-compile the GNU/Linux kernel & all chosen
-   applications for your target system.
+---
 
-### Related Repositories
+## Disclaimer
 
-The main repository uses multiple sub-repositories to manage packages of
-different categories. All packages are installed via the OpenWrt package
-manager called `opkg`. If you're looking to develop the web interface or port
-packages to OpenWrt, please find the fitting repository below.
-
-* [LuCI Web Interface](https://github.com/openwrt/luci): Modern and modular
-  interface to control the device via a web browser.
-
-* [OpenWrt Packages](https://github.com/openwrt/packages): Community repository
-  of ported packages.
-
-* [OpenWrt Routing](https://github.com/openwrt/routing): Packages specifically
-  focused on (mesh) routing.
-
-* [OpenWrt Video](https://github.com/openwrt/video): Packages specifically
-  focused on display servers and clients (Xorg and Wayland).
-
-## Support Information
-
-For a list of supported devices see the [OpenWrt Hardware Database](https://openwrt.org/supported_devices)
-
-### Documentation
-
-* [Quick Start Guide](https://openwrt.org/docs/guide-quick-start/start)
-* [User Guide](https://openwrt.org/docs/guide-user/start)
-* [Developer Documentation](https://openwrt.org/docs/guide-developer/start)
-* [Technical Reference](https://openwrt.org/docs/techref/start)
-
-### Support Community
-
-* [Forum](https://forum.openwrt.org): For usage, projects, discussions and hardware advise.
-* [Support Chat](https://webchat.oftc.net/#openwrt): Channel `#openwrt` on **oftc.net**.
-
-### Developer Community
-
-* [Bug Reports](https://bugs.openwrt.org): Report bugs in OpenWrt
-* [Dev Mailing List](https://lists.openwrt.org/mailman/listinfo/openwrt-devel): Send patches
-* [Dev Chat](https://webchat.oftc.net/#openwrt-devel): Channel `#openwrt-devel` on **oftc.net**.
+This firmware configuration and scripts are provided **"AS IS"**, without warranty of any kind. Modifying ISP-supplied hardware, flashing custom firmware, or altering boot configurations carries a risk of bricking your device or voiding your warranty. You are solely responsible for verifying your partition layout, maintaining backups, and complying with applicable laws and ISP terms of service.
 
 ## License
 
-OpenWrt is licensed under GPL-2.0
+Licensed under **GPL-2.0** — see [COPYING](COPYING) and [LICENSE](LICENSE).
