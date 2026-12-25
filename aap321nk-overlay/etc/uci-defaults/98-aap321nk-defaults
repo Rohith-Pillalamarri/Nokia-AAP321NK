@@ -38,4 +38,26 @@ set wireless.default_radio1.ieee80211k='1'
 commit wireless
 EOF
 
+# IPv6: Relay global prefix on LAN + NAT66 on wan for ONTs without DHCPv6-PD,
+# plus unrestricted IPv6 default route (sourcefilter=0) for VPN/exit-node compatibility
+uci -q batch <<'EOF'
+set network.wan6.sourcefilter='0'
+set network.wwan6.sourcefilter='0'
+commit network
+
+set dhcp.lan.ra='relay'
+set dhcp.lan.dhcpv6='relay'
+set dhcp.lan.ndp='relay'
+set dhcp.wan6=dhcp
+set dhcp.wan6.interface='wan6'
+set dhcp.wan6.master='1'
+set dhcp.wan6.ra='relay'
+set dhcp.wan6.dhcpv6='relay'
+set dhcp.wan6.ndp='relay'
+commit dhcp
+
+set firewall.@zone[1].masq6='1'
+commit firewall
+EOF
+
 exit 0

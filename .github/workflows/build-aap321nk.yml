@@ -63,7 +63,7 @@ jobs:
           cp aap321nk.config .config
           make defconfig
           echo '=== selected symbols ==='
-          grep -E 'CONFIG_TARGET_(qualcommax|qualcommax_ipq50xx|qualcommax_ipq50xx_DEVICE_airtel_aap321nk)=|CONFIG_PACKAGE_(kmod-tun|iptables-nft|ip6tables-nft|luci|luci-ssl|irqbalance|zram-swap|usteer|luci-app-usteer|ipq-wifi-glinet_gl-b3000)=' .config
+          grep -E 'CONFIG_TARGET_(qualcommax|qualcommax_ipq50xx|qualcommax_ipq50xx_DEVICE_airtel_aap321nk)=|CONFIG_PACKAGE_(kmod-tun|kmod-wireguard|kmod-nfnetlink|kmod-nf-conntrack-netlink|kmod-sched-core|kmod-sched-cake|kmod-sched-connmark|kmod-sched-bpf|kmod-sched-flower|kmod-ifb|iptables-nft|ip6tables-nft|iptables-mod-conntrack-extra|iptables-mod-ipopt|ipset|wpad-mbedtls|luci|luci-ssl|irqbalance|zram-swap|usteer|luci-app-usteer|ipq-wifi-glinet_gl-b3000)=' .config
 
       - name: Download sources
         shell: bash
@@ -97,7 +97,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: AAP321NK-OpenWRT-v${{ github.run_number }}
+          name: AAP321NK-OpenWRT-v1.1
           path: artifacts
           if-no-files-found: error
           retention-days: 30
