@@ -1,0 +1,57 @@
+#!/bin/sh
+# AAP321NK_SYSUPGRADE_GUARD
+# Prevent accidental sysupgrade / firstboot / jffs2reset inside Mainline OpenWrt,
+# while preserving config backup creation (sysupgrade -b / -l).
+
+install_sysupgrade_guard() {
+	[ -e /sbin/sysupgrade ] || return 0
+	if ! grep -q "AAP321NK_SYSUPGRADE_GUARD" /sbin/sysupgrade 2>/dev/null; then
+		mv /sbin/sysupgrade /sbin/sysupgrade.real
+		cat > /sbin/sysupgrade <<'EOF'
+#!/bin/sh
+# AAP321NK_SYSUPGRADE_GUARD
+if [ "${ALLOW_AAP321NK_SYSUPGRADE:-0}" = "1" ]; then
+	exec /sbin/sysupgrade.real "$@"
+fi
+
+for arg in "$@"; do
+	case "$arg" in
+		-b|--create-backup|-l|--list-backup|-h|--help)
+			exec /sbin/sysupgrade.real "$@"
+			;;
+	esac
+done
+
+echo "ERROR: sysupgrade is disabled on AAP321NK (cold-boot handoff)." >&2
+echo "Update from Stock OS (disarm handoff.off, ubiformat secondary slot, update owrt_Image)." >&2
+echo "To override intentionally: ALLOW_AAP321NK_SYSUPGRADE=1 sysupgrade ..." >&2
+exit 1
+EOF
+		chmod 755 /sbin/sysupgrade
+	fi
+}
+
+install_reset_guard() {
+	local bin="$1"
+	[ -e "$bin" ] || return 0
+	if ! grep -q "AAP321NK_SYSUPGRADE_GUARD" "$bin" 2>/dev/null; then
+		mv "$bin" "${bin}.real"
+		cat > "$bin" <<EOF
+#!/bin/sh
+# AAP321NK_SYSUPGRADE_GUARD
+if [ "\${ALLOW_AAP321NK_FIRSTBOOT:-0}" = "1" ]; then
+	exec ${bin}.real "\$@"
+fi
+
+echo "ERROR: ${bin##*/} is disabled on AAP321NK (cold-boot handoff)." >&2
+echo "To override intentionally: ALLOW_AAP321NK_FIRSTBOOT=1 ${bin##*/} ..." >&2
+exit 1
+EOF
+		chmod 755 "$bin"
+	fi
+}
+
+install_sysupgrade_guard
+install_reset_guard /sbin/firstboot
+install_reset_guard /sbin/jffs2reset
+exit 0

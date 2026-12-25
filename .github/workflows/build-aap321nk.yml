@@ -41,6 +41,7 @@ jobs:
           cp -a aap321nk-overlay/. files/
           chmod +x files/etc/odcpe/*.sh files/etc/init.d/odcpe-wan \
             files/etc/init.d/led-status files/etc/init.d/mount-userdata \
+            files/etc/uci-defaults/97-sysupgrade-guard \
             files/etc/uci-defaults/98-aap321nk-defaults \
             files/etc/uci-defaults/99-odcpe-wan \
             files/usr/bin/led-status.uc
